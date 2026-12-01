@@ -43,6 +43,11 @@ class StockView(BaseModel):
     days_left: Optional[int] = None
     refill_reminder_date: Optional[date] = None
     course_covered: bool = False
+    # Week 11: medicine_name/strength are the brand actually purchased.
+    prescribed_name: Optional[str] = None
+    prescribed_strength: Optional[str] = None
+    generic_name: Optional[str] = None
+    brand_changed: bool = False
 
 
 class StockMovementOut(BaseModel):
@@ -78,8 +83,15 @@ class DoseView(BaseModel):
     dose_time: str  # "HH:MM"
     food_instruction: str
     taken: bool
+    # pending | taken | skipped | missed (Week 9). `taken` is kept for older clients.
+    status: str = "pending"
     dose_log_id: Optional[int] = None
     taken_at: Optional[datetime] = None
+    # Week 11: medicine_name is the brand actually taken; these keep the prescription visible.
+    prescribed_name: Optional[str] = None
+    prescribed_strength: Optional[str] = None
+    generic_name: Optional[str] = None
+    brand_changed: bool = False
 
 
 class ActivityView(BaseModel):

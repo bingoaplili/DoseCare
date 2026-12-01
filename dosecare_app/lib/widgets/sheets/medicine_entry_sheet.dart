@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +9,9 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_labels.dart';
 import '../filter_pill.dart';
+import '../../models/drug_models.dart';
+import '../../services/api_service.dart';
+import '../../services/drug_service.dart';
 import 'sheet_widgets.dart';
 
 /// Opens the "add a medicine" form used inside the prescription entry
@@ -38,6 +43,12 @@ class _MedicineEntryFormState extends State<_MedicineEntryForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _strength;
+
+  // Week 11: optional medicine-database suggestions for the typed name.
+  final _drugService = DrugService();
+  Timer? _brandTimer;
+  List<DrugBrand> _brandHits = const [];
+  DrugBrand? _pickedBrand;
   late final TextEditingController _amount;
   late final TextEditingController _duration;
   late final TextEditingController _notes;
@@ -55,7 +66,7 @@ class _MedicineEntryFormState extends State<_MedicineEntryForm> {
   void initState() {
     super.initState();
     _draft = (widget.initial ?? MedicineDraft()).copy();
-    _name = TextEditingController(text: _draft.name)..addListener(() => setState(() {}));
+    _name = TextEditingController(text: _draft.name)..addListener(_onNameChanged);
     _strength = TextEditingController(text: _draft.strength);
     _amount = TextEditingController(text: formatAmount(_draft.doseAmount));
     _duration = TextEditingController(text: _draft.durationDays?.toString() ?? '');
@@ -70,6 +81,7 @@ class _MedicineEntryFormState extends State<_MedicineEntryForm> {
 
   @override
   void dispose() {
+    _brandTimer?.cancel();
     _name.dispose();
     _strength.dispose();
     _amount.dispose();
@@ -160,6 +172,41 @@ class _MedicineEntryFormState extends State<_MedicineEntryForm> {
         child: Text(text, style: AppTextStyles.errorText),
       );
 
+  void _onNameChanged() {
+    setState(() {});
+    final picked = _pickedBrand;
+    if (picked != null && _name.text.trim().toLowerCase() != picked.brandName.toLowerCase()) {
+      // The user typed something else: stop claiming a database match.
+      _pickedBrand = null;
+      _draft.brandId = null;
+    }
+    _brandTimer?.cancel();
+    final text = _name.text.trim();
+    if (text.length < 2 || _pickedBrand != null) {
+      if (_brandHits.isNotEmpty) setState(() => _brandHits = const []);
+      return;
+    }
+    _brandTimer = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final hits = await _drugService.search(text, limit: 5);
+        if (mounted && _name.text.trim() == text) setState(() => _brandHits = hits);
+      } on ApiException {
+        // Suggestions are optional; typing by hand always works.
+      }
+    });
+  }
+
+  void _pickBrand(DrugBrand b) {
+    setState(() {
+      _pickedBrand = b;
+      _draft.brandId = b.id;
+      _brandHits = const [];
+      _name.text = b.brandName;
+      _strength.text = b.strengthLabel ?? _strength.text;
+      _draft.form = b.form;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final suggestions = _matchingSuggestions;
@@ -177,7 +224,9 @@ class _MedicineEntryFormState extends State<_MedicineEntryForm> {
               controller: _name,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.next,
-              decoration: sheetFieldDecoration('Medicine name', hint: 'e.g. Paracetamol'),
+              decoration: sheetFieldDecoration('Medicine name', hint: 'e.g. Napa').copyWith(
+                helperText: _pickedBrand == null ? null : 'Generic: ${_pickedBrand!.genericName}',
+              ),
               validator: (v) {
                 final t = v?.trim() ?? '';
                 if (t.isEmpty) return 'Please enter the medicine name.';
@@ -186,6 +235,19 @@ class _MedicineEntryFormState extends State<_MedicineEntryForm> {
                 return null;
               },
             ),
+            if (_brandHits.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('From the medicine database', style: AppTextStyles.jakarta(size: 12.5, color: AppColors.mutedText)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final b in _brandHits)
+                    FilterPill(label: '${b.title} · ${b.genericName}', icon: Icons.local_pharmacy_outlined, selected: false, onTap: () => _pickBrand(b)),
+                ],
+              ),
+            ],
             if (suggestions.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(

@@ -1,5 +1,5 @@
 /// State of one scheduled dose on the dashboard.
-enum DoseStatus { taken, upcoming, pending, missed }
+enum DoseStatus { taken, upcoming, pending, skipped, missed }
 
 /// One dose in today's schedule (or the "next dose" card).
 class ScheduledDose {
@@ -14,6 +14,9 @@ class ScheduledDose {
   final String? slot; // "morning" | "afternoon" | "night"
   final int? doseLogId;
 
+  /// Week 11: shown under the reminder, e.g. "Generic: Paracetamol • Prescribed as Napa 500 mg".
+  final String? brandNote;
+
   const ScheduledDose({
     required this.medicineName,
     required this.instruction,
@@ -22,6 +25,7 @@ class ScheduledDose {
     this.medicineId,
     this.slot,
     this.doseLogId,
+    this.brandNote,
   });
 }
 

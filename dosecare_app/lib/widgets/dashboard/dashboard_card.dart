@@ -28,8 +28,8 @@ class DashboardCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         border: bordered ? Border.all(color: AppColors.hairline) : null,
         boxShadow: const [
-          BoxShadow(
-              color: Color(0x0D352331), blurRadius: 20, offset: Offset(0, 4)),
+          BoxShadow(color: Color(0x0F352331), blurRadius: 22, offset: Offset(0, 8)),
+          BoxShadow(color: Color(0x0A352331), blurRadius: 3, offset: Offset(0, 1)),
         ],
       ),
       child: child,

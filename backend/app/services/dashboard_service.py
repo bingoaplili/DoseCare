@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from ..models.medication import DoseLog, Medicine, Prescription, StockMovement
 from ..schemas.stock import ActivityView, DashboardToday, DoseView
+from .brand_names import brand_changed, display_name, display_strength
 from .medication_service import parse_repeat_days
+from .pause_logic import is_paused_on, parse_ranges
 from .schedule_logic import is_due_on
 from .stock_service import active_medicines, default_unit, stock_views, taken_slots_by_medicine
 
@@ -28,21 +30,28 @@ def build_today(db: Session, user_id: int, today: date) -> DashboardToday:
         repeat = parse_repeat_days(medicine.repeat_days) or None
         if not is_due_on(today, prescription.start_date, medicine.duration_days, repeat):
             continue
+        if is_paused_on(today, parse_ranges(medicine.pause_ranges)):
+            continue  # reminders paused
         unit = medicine.stock.unit if medicine.stock is not None else default_unit(medicine.form)
         for schedule in medicine.schedules:
             log = log_by_key.get((medicine.id, schedule.slot))
             doses.append(
                 DoseView(
                     medicine_id=medicine.id,
-                    medicine_name=medicine.name,
-                    strength=medicine.strength,
+                    medicine_name=display_name(medicine),
+                    strength=display_strength(medicine),
+                    prescribed_name=medicine.name,
+                    prescribed_strength=medicine.strength,
+                    generic_name=medicine.prescribed_generic_name,
+                    brand_changed=brand_changed(medicine),
                     form=medicine.form,
                     dose_amount=medicine.dose_amount,
                     unit=unit,
                     slot=schedule.slot,
                     dose_time=schedule.dose_time.strftime("%H:%M"),
                     food_instruction=schedule.food_instruction,
-                    taken=log is not None,
+                    taken=log is not None and log.status == "taken",
+                    status=log.status if log is not None else "pending",
                     dose_log_id=log.id if log is not None else None,
                     taken_at=log.taken_at if log is not None else None,
                 )
@@ -72,8 +81,10 @@ def _recent_activity(db: Session, user_id: int) -> List[ActivityView]:
         .limit(_ACTIVITY_LIMIT)
         .all()
     )
+    verbs = {"taken": "Took", "skipped": "Skipped", "missed": "Missed"}
     for log, name in dose_rows:
-        items.append(ActivityView(kind="dose", title=f"Took {name} ({log.slot})", at=log.taken_at))
+        verb = verbs.get(log.status, "Logged")
+        items.append(ActivityView(kind="dose", title=f"{verb} {name} ({log.slot})", at=log.taken_at))
 
     prescriptions = (
         db.query(Prescription)

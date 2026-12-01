@@ -241,11 +241,18 @@ class _MedicineCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(m.name,
+                    Text(m.brandChanged ? (m.purchasedBrandName ?? m.name) : m.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.jakarta(size: 16, color: AppColors.plum)),
                     Text('${m.detailLine} • ${m.doseLabel}', style: AppTextStyles.interText(size: 13)),
+                    if (m.brandChanged) ...[
+                      Text('Purchased medicine: ${m.takingLabel}',
+                          style: AppTextStyles.interText(size: 13, color: AppColors.plum, weight: FontWeight.w600)),
+                      Text('Doctor prescribed: ${m.prescribedLabel}', style: AppTextStyles.interText(size: 12.5, color: AppColors.olive)),
+                    ],
+                    if (m.genericName != null && m.genericName!.isNotEmpty)
+                      Text('Generic: ${m.genericName}', style: AppTextStyles.interText(size: 12.5, color: AppColors.olive)),
                   ],
                 ),
               ),

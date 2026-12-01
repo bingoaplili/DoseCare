@@ -50,6 +50,11 @@ class _TodayTabState extends State<TodayTab> {
     if (error != null && mounted) _showMessage(error, isError: true);
   }
 
+  Future<void> _log(ScheduledDose dose, String status) async {
+    final error = await widget.care?.logDose(dose, status);
+    if (error != null && mounted) _showMessage(error, isError: true);
+  }
+
   Future<void> _undo(ScheduledDose dose) async {
     final error = await widget.care?.undoDose(dose);
     if (error != null && mounted) _showMessage(error, isError: true);
@@ -89,8 +94,8 @@ class _TodayTabState extends State<TodayTab> {
   @override
   Widget build(BuildContext context) {
     final care = widget.care;
-    return ColoredBox(
-      color: AppColors.canvas,
+    return Material(
+      type: MaterialType.transparency,
       child: SafeArea(
         bottom: false,
         child: care != null
@@ -171,9 +176,9 @@ class _TodayTabState extends State<TodayTab> {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   _HeaderButton(
-                    tooltip: 'Health Hub',
-                    icon: Icons.apps_rounded,
-                    onPressed: () => AppNavigator.openHealthHub(context, widget.user),
+                    tooltip: 'Adherence',
+                    icon: Icons.insights_rounded,
+                    onPressed: () => AppNavigator.openAdherence(context, widget.care ?? CareController()),
                   ),
                 ],
               ),
@@ -228,6 +233,8 @@ class _TodayTabState extends State<TodayTab> {
                       dose: d,
                       onMarkTaken: widget.care == null || d.medicineId == null ? null : () => _markTaken(d),
                       onUndo: widget.care == null || d.doseLogId == null ? null : () => _undo(d),
+                      onSkip: widget.care == null || d.medicineId == null ? null : () => _log(d, 'skipped'),
+                      onMarkMissed: widget.care == null || d.medicineId == null ? null : () => _log(d, 'missed'),
                     )),
               const SectionHeader('Recent activity'),
               if (s.recentActivity.isEmpty)

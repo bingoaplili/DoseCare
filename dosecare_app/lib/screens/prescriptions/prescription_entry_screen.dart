@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_background.dart';
 
 import '../../models/medication_models.dart';
 import '../../services/api_service.dart';
@@ -252,10 +253,9 @@ class _PrescriptionEntryScreenState extends State<PrescriptionEntryScreen> {
   Widget build(BuildContext context) {
     final doctor = _selectedDoctor;
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
+    return AppScaffold(variant: 1,
       appBar: AppBar(
-        backgroundColor: AppColors.canvas,
+        backgroundColor: Colors.transparent,
         title: Text('New prescription', style: AppTextStyles.sectionHeading),
       ),
       body: Align(

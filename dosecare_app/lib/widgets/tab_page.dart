@@ -11,6 +11,7 @@ class TabPage extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget? trailing;
+  final Widget? leading;
   final List<Widget> children;
 
   const TabPage({
@@ -18,6 +19,7 @@ class TabPage extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.trailing,
+    this.leading,
     required this.children,
   });
 
@@ -37,6 +39,7 @@ class TabPage extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 10)],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -24,6 +24,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>DoseCare uses the camera so you can photograph a prescription or lab report.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DoseCare lets you attach photos of prescriptions and lab reports from your library.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

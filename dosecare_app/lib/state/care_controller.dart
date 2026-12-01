@@ -8,6 +8,7 @@ import '../models/stock_models.dart';
 import '../services/api_service.dart';
 import '../services/dashboard_service.dart';
 import '../services/dose_service.dart';
+import '../services/dose_notification_actions.dart';
 import '../services/medication_service.dart';
 import '../services/stock_service.dart';
 import '../utils/app_copy.dart';
@@ -39,6 +40,10 @@ class CareController extends ChangeNotifier {
 
   bool isLoading = false;
   bool hasLoaded = false;
+
+  /// Increases every time fresh data arrives. Screens that show data derived
+  /// from dose logs (the adherence dashboard) reload when it changes.
+  int dataVersion = 0;
   String? errorMessage;
 
   /// True when the saved login is no longer accepted by the server.
@@ -96,6 +101,7 @@ class CareController extends ChangeNotifier {
       stocks = await stocksFuture;
       errorMessage = null;
       hasLoaded = true;
+      dataVersion++;
     } catch (error) {
       _handleError(error);
     } finally {
@@ -116,12 +122,80 @@ class CareController extends ChangeNotifier {
     if (medicineId == null || slot == null) return AppCopy.requestFailed;
     try {
       await _dose.take(medicineId: medicineId, slot: slot, day: DateTime.now());
+      await cancelDoseReminders(
+        medicineId: medicineId,
+        slot: slot,
+        doseDate: DateTime.now(),
+      );
       await refresh();
       return null;
     } catch (error) {
       _handleError(error);
       _notify();
       await refresh();
+      return error is ApiException ? error.message : AppCopy.requestFailed;
+    }
+  }
+
+  /// Week 9: logs a dose as 'skipped' or 'missed' (or 'taken').
+  /// Returns an error message, or null on success.
+  Future<String?> logDose(ScheduledDose dose, String status) async {
+    final medicineId = dose.medicineId;
+    final slot = dose.slot;
+    if (medicineId == null || slot == null) return AppCopy.requestFailed;
+    try {
+      await _dose.log(medicineId: medicineId, slot: slot, day: DateTime.now(), status: status);
+      if (status == 'taken' || status == 'skipped') {
+        await cancelDoseReminders(
+          medicineId: medicineId,
+          slot: slot,
+          doseDate: DateTime.now(),
+        );
+      }
+      await refresh();
+      return null;
+    } catch (error) {
+      _handleError(error);
+      _notify();
+      await refresh();
+      return error is ApiException ? error.message : AppCopy.requestFailed;
+    }
+  }
+
+  /// Week 9: changes the status of a dose on any day (used by Dose History).
+  Future<String?> logDoseFor({
+    required int medicineId,
+    required String slot,
+    required DateTime doseDay,
+    required String status,
+  }) async {
+    try {
+      await _dose.log(medicineId: medicineId, slot: slot, day: DateTime.now(), doseDay: doseDay, status: status);
+      if (status == 'taken' || status == 'skipped') {
+        await cancelDoseReminders(
+          medicineId: medicineId,
+          slot: slot,
+          doseDate: doseDay,
+        );
+      }
+      await refresh();
+      return null;
+    } catch (error) {
+      _handleError(error);
+      _notify();
+      return error is ApiException ? error.message : AppCopy.requestFailed;
+    }
+  }
+
+  /// Resets a logged dose back to pending (deletes the log, restores stock).
+  Future<String?> resetDoseLog(int doseLogId) async {
+    try {
+      await _dose.undo(doseLogId, DateTime.now());
+      await refresh();
+      return null;
+    } catch (error) {
+      _handleError(error);
+      _notify();
       return error is ApiException ? error.message : AppCopy.requestFailed;
     }
   }

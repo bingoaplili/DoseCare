@@ -6,3 +6,7 @@ python-dotenv==1.0.1
 passlib[bcrypt]==1.7.4
 python-jose[cryptography]==3.3.0
 pydantic[email]==2.9.2
+
+# Passlib 1.7.4 requires bcrypt 4.x for compatibility.
+bcrypt==4.0.1
+\n# English prescription OCR\npaddlepaddle==3.2.1\npaddleocr==3.7.0\n

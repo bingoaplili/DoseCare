@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../widgets/sheets/change_brand_sheet.dart';
+import '../../widgets/app_background.dart';
 
 import '../../models/stock_models.dart';
 import '../../services/api_service.dart';
@@ -90,10 +92,9 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
       listenable: widget.care,
       builder: (context, _) {
         final r = _record;
-        return Scaffold(
-          backgroundColor: AppColors.canvas,
+        return AppScaffold(variant: 1,
           appBar: AppBar(
-            backgroundColor: AppColors.canvas,
+        backgroundColor: Colors.transparent,
             title: Text(r?.medicineName ?? 'Stock', style: AppTextStyles.sectionHeading),
           ),
           body: r == null
@@ -106,6 +107,8 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                       children: [
                         _summary(r),
+                        const SizedBox(height: 12),
+                        _brandCard(r),
                         const SizedBox(height: 16),
                         ..._actions(r),
                         const SizedBox(height: 24),
@@ -137,6 +140,37 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
           ],
         ),
       );
+
+  /// The brand actually bought, with the prescription kept visible (Week 11).
+  Widget _brandCard(StockRecord r) {
+    return DashboardCard(
+      radius: 22,
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(
+        children: [
+          const Icon(Icons.local_pharmacy_outlined, color: AppColors.cerulean),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Brand: ${r.medicineName}${r.strength == null || r.strength!.isEmpty ? '' : ' ${r.strength}'}',
+                    style: AppTextStyles.jakarta(size: 14.5, color: AppColors.plum)),
+                Text(r.brandNote ?? 'Prescribed as ${r.prescribedLabel}', style: AppTextStyles.interText(size: 12.5)),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final result = await showChangeBrandSheet(context, medicineId: r.medicineId);
+              if (result != null) await widget.care.refresh();
+            },
+            child: const Text('Change'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _summary(StockRecord r) {
     final color = stockStatusColor(r);

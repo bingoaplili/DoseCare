@@ -1,5 +1,5 @@
 """
-SQLAlchemy models for Weeks 5 and 6: medical fields, doctors, prescriptions,
+SQLAlchemy models for Weeks 5 and 6 (Week 8 adds optional doctor columns): medical fields, doctors, prescriptions,
 medicines and their schedules, stock, stock history and dose logs.
 
 Every table has a user_id so each user only ever sees their own records.
@@ -7,12 +7,14 @@ Tables are created automatically at startup by Base.metadata.create_all();
 the existing `users` table is not changed.
 """
 from sqlalchemy import (
+    JSON,
     Column,
     Date,
     DateTime,
     Float,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     Time,
@@ -43,6 +45,12 @@ class Doctor(Base):
     name = Column(String(120), nullable=False)
     field_id = Column(Integer, ForeignKey("medical_fields.id", ondelete="SET NULL"))
     hospital = Column(String(160))
+    # Week 8 (Doctor Organiser) - all optional so existing rows stay valid.
+    specialization = Column(String(120))
+    phone = Column(String(40))
+    email = Column(String(255))
+    address = Column(String(255))
+    notes = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     field = relationship("MedicalField")
@@ -69,6 +77,12 @@ class Prescription(Base):
         cascade="all, delete-orphan",
         order_by="Medicine.id",
     )
+    attachments = relationship(
+        "PrescriptionAttachment",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="PrescriptionAttachment.id",
+    )
 
 
 class Medicine(Base):
@@ -85,7 +99,16 @@ class Medicine(Base):
     dose_amount = Column(Float, nullable=False, default=1)
     duration_days = Column(Integer)  # None = ongoing
     repeat_days = Column(String(20))  # "0,2,4" (Mon=0); None = every day
+    pause_ranges = Column(JSON)  # [["2026-11-20","2026-11-23"],["2026-11-28",null]]; null end = still paused
     notes = Column(String(255))
+    # Week 11. `name` / `strength` above are ALWAYS what the doctor prescribed and
+    # are never overwritten. The brand the patient actually bought is kept apart.
+    generic_id = Column(Integer, ForeignKey("drug_generics.id", ondelete="SET NULL"))
+    prescribed_brand_id = Column(Integer, ForeignKey("drug_brands.id", ondelete="SET NULL"))
+    prescribed_generic_name = Column(String(200))
+    purchased_brand_id = Column(Integer, ForeignKey("drug_brands.id", ondelete="SET NULL"))
+    purchased_brand_name = Column(String(120))
+    purchased_strength = Column(String(60))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     prescription = relationship("Prescription", back_populates="medicines")
@@ -154,7 +177,8 @@ class StockMovement(Base):
 
 
 class DoseLog(Base):
-    """A dose the user marked as taken. (Skipped/missed logging is Week 9.)"""
+    """One logged dose. status is taken | skipped | missed (Week 9).
+    taken_at is the moment the user last set that status."""
 
     __tablename__ = "dose_logs"
     __table_args__ = (

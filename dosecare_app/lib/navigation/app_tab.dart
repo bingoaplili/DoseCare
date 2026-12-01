@@ -6,5 +6,5 @@ class AppTab {
   static const int medicines = 1;
   static const int timeline = 2;
   static const int rxStocks = 3;
-  static const int adherence = 4;
+  static const int healthHub = 4;
 }

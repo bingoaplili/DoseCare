@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import 'empty_illustration.dart';
 
 /// Calm, centred empty state: icon bubble, title, short explanation.
 class EmptyState extends StatelessWidget {
@@ -27,15 +28,7 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 76,
-                height: 76,
-                decoration: const BoxDecoration(
-                  color: AppColors.popcorn,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 34, color: AppColors.chocolatePlum),
-              ),
+              EmptyIllustration(icon: icon, size: 116),
               const SizedBox(height: AppSpacing.md),
               Text(
                 title,

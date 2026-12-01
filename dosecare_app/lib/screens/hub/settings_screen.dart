@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_background.dart';
 import '../../models/user.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
@@ -28,10 +29,9 @@ class SettingsScreen extends StatelessWidget {
         ? '?'
         : user.fullName.trim()[0].toUpperCase();
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
+    return AppScaffold(variant: 3,
       appBar: AppBar(
-        backgroundColor: AppColors.canvas,
+        backgroundColor: Colors.transparent,
         title: Text('Settings & Backup', style: AppTextStyles.sectionHeading),
       ),
       body: Align(

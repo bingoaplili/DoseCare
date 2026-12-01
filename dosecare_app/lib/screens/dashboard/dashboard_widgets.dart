@@ -12,6 +12,8 @@ Color doseStatusColor(DoseStatus status) {
       return AppColors.cerulean;
     case DoseStatus.pending:
       return AppColors.warning;
+    case DoseStatus.skipped:
+      return AppColors.olive;
     case DoseStatus.missed:
       return AppColors.error;
   }
@@ -25,6 +27,8 @@ String doseStatusLabel(DoseStatus status) {
       return 'Upcoming';
     case DoseStatus.pending:
       return 'Pending';
+    case DoseStatus.skipped:
+      return 'Skipped';
     case DoseStatus.missed:
       return 'Missed';
   }
@@ -178,6 +182,10 @@ class NextDoseCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(d.instruction, style: soft),
+                  if (d.brandNote != null) ...[
+                    const SizedBox(height: 2),
+                    Text(d.brandNote!, style: soft),
+                  ],
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -307,10 +315,21 @@ class DoseTile extends StatelessWidget {
   /// Shown as a check button while the dose is not taken.
   final VoidCallback? onMarkTaken;
 
-  /// Shown as a small undo button once the dose is taken.
+  /// Shown as a small undo button once the dose is logged (resets it to pending).
   final VoidCallback? onUndo;
 
-  const DoseTile({super.key, required this.dose, this.onMarkTaken, this.onUndo});
+  /// Week 9: log the dose as skipped / missed (shown in the ⋮ menu).
+  final VoidCallback? onSkip;
+  final VoidCallback? onMarkMissed;
+
+  const DoseTile({
+    super.key,
+    required this.dose,
+    this.onMarkTaken,
+    this.onUndo,
+    this.onSkip,
+    this.onMarkMissed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -347,6 +366,7 @@ class DoseTile extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text('${dose.instruction} · ${dose.timeLabel}', style: AppTextStyles.small),
+                            if (dose.brandNote != null) Text(dose.brandNote!, style: AppTextStyles.small),
                           ],
                         ),
                       ),
@@ -374,6 +394,26 @@ class DoseTile extends StatelessWidget {
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.undo_rounded, size: 20, color: AppColors.textSecondary),
                           onPressed: onUndo,
+                        ),
+                      if (dose.status != DoseStatus.taken && (onSkip != null || onMarkMissed != null))
+                        PopupMenuButton<String>(
+                          tooltip: 'More options',
+                          color: AppColors.card,
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.more_vert_rounded, size: 20, color: AppColors.textSecondary),
+                          onSelected: (value) {
+                            if (value == 'skip') onSkip?.call();
+                            if (value == 'missed') onMarkMissed?.call();
+                            if (value == 'reset') onUndo?.call();
+                          },
+                          itemBuilder: (_) => [
+                            if (onSkip != null && dose.status != DoseStatus.skipped)
+                              const PopupMenuItem(value: 'skip', child: Text('Skip this dose')),
+                            if (onMarkMissed != null && dose.status != DoseStatus.missed)
+                              const PopupMenuItem(value: 'missed', child: Text('Mark as missed')),
+                            if (onUndo != null && dose.doseLogId != null)
+                              const PopupMenuItem(value: 'reset', child: Text('Reset to pending')),
+                          ],
                         ),
                     ],
                   ),

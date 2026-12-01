@@ -7,12 +7,15 @@ database and builds the responses.
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Set, Tuple
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ..models.medication import DoseLog, Medicine, MedicineStock, StockMovement
+from ..schemas.adherence import DoseLogIn
 from ..schemas.medication import StockIn
 from ..schemas.stock import StockView, TakeDoseIn
+from .brand_names import brand_changed, display_name, display_strength
 from .errors import CareError
 from .medication_service import parse_repeat_days
 from .schedule_logic import course_end_date, is_due_on
@@ -63,6 +66,8 @@ def active_medicines(db: Session, user_id: int, today: date) -> List[Medicine]:
 
 
 def taken_slots_by_medicine(db: Session, user_id: int, day: date) -> Dict[int, Set[str]]:
+    """Slots already dealt with today (taken, skipped or missed). They are no
+    longer "still to come", which is what the run-out prediction needs."""
     logs = db.query(DoseLog).filter(DoseLog.user_id == user_id, DoseLog.dose_date == day).all()
     result: Dict[int, Set[str]] = {}
     for log in logs:
@@ -76,11 +81,15 @@ def build_stock_view(medicine: Medicine, today: date, taken_slots: Set[str]) -> 
     stock = medicine.stock
     base = dict(
         medicine_id=medicine.id,
-        medicine_name=medicine.name,
-        strength=medicine.strength,
+        medicine_name=display_name(medicine),
+        strength=display_strength(medicine),
         form=medicine.form,
         dose_amount=medicine.dose_amount,
         doses_per_day=per_day,
+        prescribed_name=medicine.name,
+        prescribed_strength=medicine.strength,
+        generic_name=medicine.prescribed_generic_name,
+        brand_changed=brand_changed(medicine),
     )
     if stock is None:
         return StockView(has_stock=False, level="no_stock", **base)
@@ -254,7 +263,16 @@ def stock_history(db: Session, user_id: int, medicine_id: int, limit: int) -> Li
 
 # ---------- Doses: mark taken (auto-deducts stock) and undo ----------
 
-def take_dose(db: Session, user_id: int, data: TakeDoseIn, today: date) -> Tuple[int, Optional[StockView]]:
+def set_dose_status(
+    db: Session, user_id: int, data: DoseLogIn, today: date
+) -> Tuple[int, str, Optional[StockView]]:
+    """Record a dose as taken, skipped or missed (Week 9).
+
+    One row per (medicine, slot, date) - the database enforces this - so a
+    dose can never be logged twice. Changing the status updates that row.
+    Stock changes only when a dose becomes taken (deduct once) or stops being
+    taken (give the same amount back), so it can never be deducted twice.
+    """
     medicine = owned_medicine(db, user_id, data.medicine_id)
     prescription = medicine.prescription
     if prescription.status != "active":
@@ -263,13 +281,15 @@ def take_dose(db: Session, user_id: int, data: TakeDoseIn, today: date) -> Tuple
     dose_date = data.dose_date or today
     if dose_date > today + timedelta(days=1):
         raise CareError("You can't record a dose in the future.", 400)
+    if data.status != "taken" and dose_date > today:
+        raise CareError("You can only skip or mark a dose as missed once its day has begun.", 400)
     if data.slot not in [s.slot for s in medicine.schedules]:
         raise CareError("This medicine has no dose in that part of the day.", 400)
     repeat = parse_repeat_days(medicine.repeat_days) or None
     if not is_due_on(dose_date, prescription.start_date, medicine.duration_days, repeat):
         raise CareError("This medicine isn't scheduled on that day.", 400)
 
-    already = (
+    log = (
         db.query(DoseLog)
         .filter(
             DoseLog.medicine_id == medicine.id,
@@ -278,21 +298,28 @@ def take_dose(db: Session, user_id: int, data: TakeDoseIn, today: date) -> Tuple
         )
         .first()
     )
-    if already is not None:
-        raise CareError("This dose is already marked as taken.", 409)
+    if log is not None and log.status == data.status:
+        raise CareError(f"This dose is already marked as {data.status}.", 409)
 
-    log = DoseLog(
-        user_id=user_id,
-        medicine_id=medicine.id,
-        slot=data.slot,
-        dose_date=dose_date,
-        status="taken",
-        amount_deducted=0,
-    )
-    db.add(log)
-
+    was_taken = log is not None and log.status == "taken"
+    now_taken = data.status == "taken"
     stock = medicine.stock
-    if stock is not None:
+
+    if log is None:
+        log = DoseLog(
+            user_id=user_id,
+            medicine_id=medicine.id,
+            slot=data.slot,
+            dose_date=dose_date,
+            status=data.status,
+            amount_deducted=0,
+        )
+        db.add(log)
+    else:
+        log.status = data.status
+        log.taken_at = func.now()  # the moment the user last changed this dose
+
+    if now_taken and not was_taken and stock is not None:
         new_quantity = max(0.0, round(stock.current_quantity - medicine.dose_amount, 6))
         deducted = round(stock.current_quantity - new_quantity, 6)
         stock.current_quantity = new_quantity
@@ -308,14 +335,40 @@ def take_dose(db: Session, user_id: int, data: TakeDoseIn, today: date) -> Tuple
                     note=f"{data.slot.capitalize()} dose",
                 )
             )
+    elif was_taken and not now_taken:
+        if stock is not None and log.amount_deducted > 0:
+            stock.current_quantity = round(stock.current_quantity + log.amount_deducted, 6)
+            db.add(
+                StockMovement(
+                    user_id=user_id,
+                    medicine_id=medicine.id,
+                    change=log.amount_deducted,
+                    quantity_after=stock.current_quantity,
+                    reason="dose_undo",
+                    note=f"Dose changed to {data.status}",
+                )
+            )
+        log.amount_deducted = 0
+
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise CareError("This dose is already marked as taken.", 409)
+        raise CareError(f"This dose is already marked as {data.status}.", 409)
     db.refresh(log)
     view = _view_for(db, user_id, medicine.id, today) if stock is not None else None
-    return log.id, view
+    return log.id, log.status, view
+
+
+def take_dose(db: Session, user_id: int, data: TakeDoseIn, today: date) -> Tuple[int, Optional[StockView]]:
+    """Week 6 endpoint: mark a dose as taken (kept so the app keeps working)."""
+    log_id, _status, view = set_dose_status(
+        db,
+        user_id,
+        DoseLogIn(medicine_id=data.medicine_id, slot=data.slot, dose_date=data.dose_date, status="taken"),
+        today,
+    )
+    return log_id, view
 
 
 def undo_dose(db: Session, user_id: int, dose_log_id: int, today: date) -> Optional[StockView]:

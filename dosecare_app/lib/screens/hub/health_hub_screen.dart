@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/user.dart';
 import '../../navigation/app_navigator.dart';
+import '../../state/care_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -8,28 +9,47 @@ import '../../theme/app_text_styles.dart';
 /// "More" area: entry point to every module that isn't a bottom tab.
 class HealthHubScreen extends StatelessWidget {
   final AppUser user;
-  const HealthHubScreen({super.key, required this.user});
+  final CareController care;
+  const HealthHubScreen({super.key, required this.user, required this.care});
 
   @override
   Widget build(BuildContext context) {
     final entries = <_HubEntry>[
       _HubEntry(
+        icon: Icons.menu_book_outlined,
+        title: 'Medicine Info & Search',
+        subtitle: 'Dosage, form, category and notes',
+        onTap: () => AppNavigator.openMedicineInfo(context, care),
+      ),
+      _HubEntry(
         icon: Icons.description_outlined,
         title: 'Prescriptions & History',
         subtitle: 'Saved prescriptions, photos and history',
-        onTap: () => AppNavigator.openPrescriptions(context),
+        onTap: () => AppNavigator.openPrescriptions(context, care),
+      ),
+      _HubEntry(
+        icon: Icons.medical_services_outlined,
+        title: 'Doctors',
+        subtitle: 'Profiles, visits and prescriptions',
+        onTap: () => AppNavigator.openDoctors(context, care),
       ),
       _HubEntry(
         icon: Icons.folder_open_rounded,
-        title: 'Doctors & Medical Fields',
-        subtitle: 'Specialty folders, doctors and visits',
-        onTap: () => AppNavigator.openHealthLibrary(context),
+        title: 'Medical Fields',
+        subtitle: 'Specialty folders for all your records',
+        onTap: () => AppNavigator.openMedicalFields(context, care),
       ),
       _HubEntry(
         icon: Icons.science_outlined,
-        title: 'Medical Records',
-        subtitle: 'Lab reports and documents',
+        title: 'Lab Reports & Records',
+        subtitle: 'Lab reports and documents by date and field',
         onTap: () => AppNavigator.openRecords(context),
+      ),
+      _HubEntry(
+        icon: Icons.history_rounded,
+        title: 'Dose History',
+        subtitle: 'Taken, skipped and missed doses',
+        onTap: () => AppNavigator.openDoseHistory(context, care),
       ),
       _HubEntry(
         icon: Icons.notifications_none_rounded,

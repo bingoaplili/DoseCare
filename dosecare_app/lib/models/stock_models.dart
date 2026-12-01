@@ -44,6 +44,12 @@ class StockRecord {
   final DateTime? reminderDate;
   final bool courseCovered;
 
+  // Week 11: medicineName/strength = the brand actually bought; these keep the prescription visible.
+  final String? prescribedName;
+  final String? prescribedStrength;
+  final String? genericName;
+  final bool brandChanged;
+
   const StockRecord({
     required this.medicineId,
     required this.medicineName,
@@ -66,7 +72,23 @@ class StockRecord {
     required this.daysLeft,
     required this.reminderDate,
     required this.courseCovered,
+    this.prescribedName,
+    this.prescribedStrength,
+    this.genericName,
+    this.brandChanged = false,
   });
+
+  /// "Generic: Paracetamol • Prescribed as Napa 500 mg" (null when there is nothing to add).
+  String? get brandNote {
+    final parts = [
+      if (genericName != null && genericName!.isNotEmpty) 'Generic: $genericName',
+      if (brandChanged) 'Prescribed as $prescribedLabel',
+    ];
+    return parts.isEmpty ? null : parts.join(' • ');
+  }
+
+  String get prescribedLabel =>
+      [prescribedName ?? medicineName, if (prescribedStrength != null && prescribedStrength!.isNotEmpty) prescribedStrength!].join(' ');
 
   String get detailLine =>
       [if (strength != null && strength!.isNotEmpty) strength!, form.label].join(' • ');
@@ -118,6 +140,10 @@ class StockRecord {
         daysLeft: json['days_left'] as int?,
         reminderDate: _optionalDate(json['refill_reminder_date']),
         courseCovered: json['course_covered'] as bool? ?? false,
+        prescribedName: json['prescribed_name'] as String?,
+        prescribedStrength: json['prescribed_strength'] as String?,
+        genericName: json['generic_name'] as String?,
+        brandChanged: json['brand_changed'] as bool? ?? false,
       );
 }
 
@@ -178,6 +204,15 @@ class DoseRecord {
   final bool taken;
   final int? doseLogId;
 
+  /// pending | taken | skipped | missed (Week 9).
+  final String status;
+
+  // Week 11: `name` is the brand actually taken.
+  final String? prescribedName;
+  final String? prescribedStrength;
+  final String? genericName;
+  final bool brandChanged;
+
   const DoseRecord({
     required this.medicineId,
     required this.name,
@@ -189,6 +224,11 @@ class DoseRecord {
     required this.food,
     required this.taken,
     required this.doseLogId,
+    this.status = 'pending',
+    this.prescribedName,
+    this.prescribedStrength,
+    this.genericName,
+    this.brandChanged = false,
   });
 
   factory DoseRecord.fromJson(Map<String, dynamic> json) => DoseRecord(
@@ -202,6 +242,11 @@ class DoseRecord {
         food: FoodInstruction.fromApi(json['food_instruction'] as String),
         taken: json['taken'] as bool,
         doseLogId: json['dose_log_id'] as int?,
+        status: (json['status'] as String?) ?? ((json['taken'] as bool) ? 'taken' : 'pending'),
+        prescribedName: json['prescribed_name'] as String?,
+        prescribedStrength: json['prescribed_strength'] as String?,
+        genericName: json['generic_name'] as String?,
+        brandChanged: json['brand_changed'] as bool? ?? false,
       );
 }
 

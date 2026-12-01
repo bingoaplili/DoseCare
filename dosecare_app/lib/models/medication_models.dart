@@ -21,7 +21,11 @@ String formatAmount(double value) {
 enum ScheduleSlot {
   morning('morning', 'Morning', Icons.wb_twilight_rounded, 8, 4, 11),
   afternoon('afternoon', 'Afternoon', Icons.wb_sunny_rounded, 14, 12, 17),
-  night('night', 'Night', Icons.nightlight_round, 21, 18, 23);
+  night('night', 'Night', Icons.nightlight_round, 21, 18, 23),
+  // Free-time doses for four-times-daily and custom schedules: any time of day.
+  extra1('extra1', 'Extra dose 1', Icons.access_time_rounded, 17, 0, 23),
+  extra2('extra2', 'Extra dose 2', Icons.access_time_rounded, 12, 0, 23),
+  extra3('extra3', 'Extra dose 3', Icons.access_time_rounded, 22, 0, 23);
 
   final String api;
   final String label;
@@ -71,6 +75,11 @@ enum DoseFrequency {
     'three_times_daily',
     'Three times daily',
     [ScheduleSlot.morning, ScheduleSlot.afternoon, ScheduleSlot.night],
+  ),
+  fourTimesDaily(
+    'four_times_daily',
+    'Four times daily',
+    [ScheduleSlot.morning, ScheduleSlot.afternoon, ScheduleSlot.extra1, ScheduleSlot.night],
   ),
   custom('custom', 'Custom', <ScheduleSlot>[]);
 
@@ -141,13 +150,53 @@ class DoctorRecord {
   final int? fieldId;
   final String? hospital;
 
-  const DoctorRecord({required this.id, required this.name, this.fieldId, this.hospital});
+  // Week 8 (Doctor Organiser). All optional so older call sites keep working.
+  final String? specialization;
+  final String? phone;
+  final String? email;
+  final String? address;
+  final String? notes;
+  final String? fieldName;
+  final int appointmentCount;
+  final int prescriptionCount;
+
+  const DoctorRecord({
+    required this.id,
+    required this.name,
+    this.fieldId,
+    this.hospital,
+    this.specialization,
+    this.phone,
+    this.email,
+    this.address,
+    this.notes,
+    this.fieldName,
+    this.appointmentCount = 0,
+    this.prescriptionCount = 0,
+  });
+
+  /// "Cardiology • City Hospital" style line for lists.
+  String get subtitle => [
+        if (specialization != null && specialization!.isNotEmpty)
+          specialization!
+        else if (fieldName != null)
+          fieldName!,
+        if (hospital != null && hospital!.isNotEmpty) hospital!,
+      ].join(' • ');
 
   factory DoctorRecord.fromJson(Map<String, dynamic> json) => DoctorRecord(
         id: json['id'] as int,
         name: json['name'] as String,
         fieldId: json['field_id'] as int?,
         hospital: json['hospital'] as String?,
+        specialization: json['specialization'] as String?,
+        phone: json['phone'] as String?,
+        email: json['email'] as String?,
+        address: json['address'] as String?,
+        notes: json['notes'] as String?,
+        fieldName: json['field_name'] as String?,
+        appointmentCount: json['appointment_count'] as int? ?? 0,
+        prescriptionCount: json['prescription_count'] as int? ?? 0,
       );
 }
 
@@ -188,6 +237,18 @@ class MedicineRecord {
   final String? notes;
   final List<ScheduleEntry> schedules;
 
+  // Week 11: `name` / `strength` are what the doctor PRESCRIBED. The brand the
+  // patient actually bought is kept separately.
+  final String? genericName;
+  final int? prescribedBrandId;
+  final int? purchasedBrandId;
+  final String? purchasedBrandName;
+  final String? purchasedStrength;
+  final bool brandChanged;
+  final DateTime? pausedSince; // set while this medicine's reminders are paused
+
+  bool get isPaused => pausedSince != null;
+
   const MedicineRecord({
     required this.id,
     required this.prescriptionId,
@@ -201,7 +262,34 @@ class MedicineRecord {
     required this.endDate,
     required this.notes,
     required this.schedules,
+    this.genericName,
+    this.prescribedBrandId,
+    this.purchasedBrandId,
+    this.purchasedBrandName,
+    this.purchasedStrength,
+    this.brandChanged = false,
+    this.pausedSince,
   });
+
+  /// "Napa 500 mg": the medicine exactly as prescribed.
+  String get prescribedLabel => [name, if (strength != null && strength!.isNotEmpty) strength!].join(' ');
+
+  /// The brand being taken, e.g. "Ace 500 mg" (the prescribed one if nothing else was bought).
+  String get takingLabel {
+    final bought = purchasedBrandName;
+    if (bought == null || bought.isEmpty) return prescribedLabel;
+    final s = purchasedStrength ?? strength;
+    return [bought, if (s != null && s.isNotEmpty) s].join(' ');
+  }
+
+  /// "Generic: Paracetamol • Prescribed as Napa 500 mg" (null when there is nothing to add).
+  String? get brandNote {
+    final parts = [
+      if (genericName != null && genericName!.isNotEmpty) 'Generic: $genericName',
+      if (brandChanged) 'Prescribed as $prescribedLabel',
+    ];
+    return parts.isEmpty ? null : parts.join(' • ');
+  }
 
   String get doseLabel => StockUnit.forForm(form).phrase(doseAmount);
 
@@ -233,6 +321,13 @@ class MedicineRecord {
           for (final s in (json['schedules'] as List? ?? const []))
             ScheduleEntry.fromJson(s as Map<String, dynamic>),
         ],
+        genericName: json['generic_name'] as String?,
+        prescribedBrandId: json['prescribed_brand_id'] as int?,
+        purchasedBrandId: json['purchased_brand_id'] as int?,
+        purchasedBrandName: json['purchased_brand_name'] as String?,
+        purchasedStrength: json['purchased_strength'] as String?,
+        brandChanged: json['brand_changed'] as bool? ?? false,
+        pausedSince: json['paused_since'] == null ? null : DateTime.parse(json['paused_since'] as String),
       );
 }
 
@@ -246,6 +341,7 @@ class PrescriptionRecord {
   final String? doctorName;
   final int? fieldId;
   final String? fieldName;
+  final int attachmentCount;
   final List<MedicineRecord> medicines;
 
   const PrescriptionRecord({
@@ -259,6 +355,7 @@ class PrescriptionRecord {
     required this.fieldId,
     required this.fieldName,
     required this.medicines,
+    this.attachmentCount = 0,
   });
 
   bool get isDraft => status == 'draft';
@@ -282,6 +379,7 @@ class PrescriptionRecord {
         doctorName: json['doctor_name'] as String?,
         fieldId: json['field_id'] as int?,
         fieldName: json['field_name'] as String?,
+        attachmentCount: json['attachment_count'] as int? ?? 0,
         medicines: [
           for (final m in (json['medicines'] as List? ?? const []))
             MedicineRecord.fromJson(m as Map<String, dynamic>),
@@ -331,6 +429,13 @@ class MedicineDraft {
   String notes;
   StockDraft? stock;
 
+  /// Week 11: the database brand picked for this medicine (null = typed by hand).
+  int? brandId;
+
+  /// The brand the patient actually bought ("Different brand?"). Kept apart from [name].
+  String purchasedBrandName;
+  String purchasedStrength;
+
   MedicineDraft({
     this.name = '',
     this.strength = '',
@@ -344,6 +449,9 @@ class MedicineDraft {
     Set<int>? repeatDays,
     this.notes = '',
     this.stock,
+    this.brandId,
+    this.purchasedBrandName = '',
+    this.purchasedStrength = '',
   })  : customSlots = customSlots ?? <ScheduleSlot>{},
         times = times ?? <ScheduleSlot, TimeOfDay>{},
         repeatDays = repeatDays ?? <int>{};
@@ -353,7 +461,10 @@ class MedicineDraft {
     final slots = frequency == DoseFrequency.custom
         ? customSlots.toList()
         : List<ScheduleSlot>.of(frequency.presetSlots);
-    slots.sort((a, b) => a.index.compareTo(b.index));
+    slots.sort((a, b) {
+      final ta = timeFor(a), tb = timeFor(b);
+      return (ta.hour * 60 + ta.minute).compareTo(tb.hour * 60 + tb.minute); // earliest dose first
+    });
     return slots;
   }
 
@@ -369,6 +480,9 @@ class MedicineDraft {
     final repeat = repeatDays.toList()..sort();
     return {
       'name': name.trim(),
+      if (brandId != null) 'brand_id': brandId,
+      if (purchasedBrandName.trim().isNotEmpty) 'purchased_brand_name': purchasedBrandName.trim(),
+      if (purchasedBrandName.trim().isNotEmpty && purchasedStrength.trim().isNotEmpty) 'purchased_strength': purchasedStrength.trim(),
       if (strength.trim().isNotEmpty) 'strength': strength.trim(),
       'form': form.name,
       'dose_amount': doseAmount,
@@ -396,6 +510,7 @@ class MedicineDraft {
         repeatDays: Set.of(repeatDays),
         notes: notes,
         stock: stock,
+        brandId: brandId,
       );
 }
 

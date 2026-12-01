@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/user.dart';
 import '../../navigation/app_tab.dart';
@@ -9,6 +10,14 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/app_bottom_nav.dart';
 import '../../widgets/empty_state.dart';
 import '../auth/login_screen.dart';
+import '../../services/records_service.dart';
+import '../../services/reminder_service.dart';
+import '../../services/dose_notification_actions.dart';
+import '../../services/dose_notification_service.dart';
+import '../prescriptions/prescription_detail_screen.dart';
+import '../reminders/alarm_screen.dart';
+import '../../widgets/app_background.dart';
+import '../hub/health_hub_tab.dart';
 import '../dashboard/today_tab.dart';
 import '../medicines/medicines_tab.dart';
 import '../stocks/stocks_tab.dart';
@@ -29,6 +38,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   /// Loads and shares the medicines, schedule and stock data with the tabs.
   final CareController _care = CareController();
   bool _signingOut = false;
+  Timer? _doseSyncTimer;
 
   @override
   void initState() {
@@ -36,11 +46,58 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _care.addListener(_onCareChanged);
     _care.refresh();
+    // Rebuild appointment reminders from the saved data (new phone, reinstall, edits elsewhere).
+    ReminderService.instance.init().then((_) => ReminderService.instance.syncFromServer(RecordsService()));
+    // Medicine notifications: rebuilt from the backend plan, which uses the ACTIVE (purchased) name.
+    openPrescriptionRequest.addListener(_onOpenPrescription);
+    openAlarmRequest.addListener(_onOpenAlarm);
+    DoseNotificationService.instance.init().then((_) => DoseNotificationService.instance.syncFromServer());
+  }
+
+  void _scheduleDoseSync() {
+    _doseSyncTimer?.cancel();
+    _doseSyncTimer = Timer(const Duration(seconds: 2), () => DoseNotificationService.instance.syncFromServer());
+  }
+
+  bool _alarmOpen = false;
+
+  /// The dose time arrived while the app is open, or the alarm notification was tapped.
+  Future<void> _onOpenAlarm() async {
+    final request = openAlarmRequest.value;
+    if (request == null || !mounted || _alarmOpen) return;
+
+    // Keep the request until iOS has fully brought the app to the foreground.
+    if (request.playSound &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+
+    openAlarmRequest.value = null;
+    _alarmOpen = true;
+    await Navigator.of(context).push(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => AlarmScreen(payload: request.payload, playSound: request.playSound)),
+    );
+    _alarmOpen = false;
+    _care.refresh(); // Taken / Skip changed today's doses
+  }
+
+  /// A medicine notification was tapped: open the prescription it belongs to.
+  void _onOpenPrescription() {
+    final id = openPrescriptionRequest.value;
+    if (id == null) return;
+    openPrescriptionRequest.value = null;
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => PrescriptionDetailScreen(care: _care, prescriptionId: id)),
+    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _doseSyncTimer?.cancel();
+    openPrescriptionRequest.removeListener(_onOpenPrescription);
+    openAlarmRequest.removeListener(_onOpenAlarm);
     _care.removeListener(_onCareChanged);
     _care.dispose();
     super.dispose();
@@ -49,11 +106,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   /// Reload when the app returns to the foreground (e.g. a new day began).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _care.refresh();
+    if (state == AppLifecycleState.resumed) {
+      _care.refresh();
+      ReminderService.instance.syncFromServer(RecordsService());
+      _scheduleDoseSync();
+      _onOpenAlarm();
+    }
   }
 
   /// If the server no longer accepts the saved login, return to Login.
   void _onCareChanged() {
+    if (!_care.sessionExpired) _scheduleDoseSync(); // a brand, schedule or prescription change updates the notifications
     if (_care.sessionExpired && !_signingOut) {
       _signingOut = true;
       _signOut();
@@ -78,7 +141,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.canvas,
-      body: IndexedStack(
+      body: AppBackground(
+        variant: _index,
+        child: IndexedStack(
         index: _index,
         children: [
           TodayTab(user: widget.user, onOpenTab: _select, care: _care),
@@ -90,13 +155,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             message: 'Your daily doses — taken, upcoming and missed — appear here in order.',
           ),
           StocksTab(care: _care),
-          const _TabPage(
-            title: 'Adherence',
-            icon: Icons.insights_outlined,
-            heading: 'No adherence data yet',
-            message: 'Daily, weekly and monthly summaries appear here after you start logging doses.',
-          ),
+          HealthHubTab(user: widget.user, care: _care),
         ],
+        ),
       ),
       bottomNavigationBar: AppBottomNav(currentIndex: _index, onTap: _select),
     );
@@ -119,9 +180,7 @@ class _TabPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.canvas,
-      child: SafeArea(
+    return SafeArea(
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,7 +192,6 @@ class _TabPage extends StatelessWidget {
             Expanded(child: EmptyState(icon: icon, title: heading, message: message)),
           ],
         ),
-      ),
     );
   }
 }

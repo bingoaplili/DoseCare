@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -138,6 +139,96 @@ class ApiService {
     }
   }
 
+  /// Sends raw file bytes as the request body (used for photo / PDF uploads;
+  /// the backend reads the original name from `?filename=`). Returns the
+  /// decoded JSON response, and throws a friendly [ApiException] on failure.
+  Future<ApiResponse> upload(
+    String method,
+    String path, {
+    required Uint8List bytes,
+    Map<String, String>? query,
+  }) async {
+    final token = await TokenStorage().readToken();
+    if (token == null || token.isEmpty) {
+      throw ApiException(AppCopy.sessionExpired, statusCode: 401);
+    }
+    final uri = _uri(path).replace(queryParameters: query);
+    final headers = {
+      'Content-Type': 'application/octet-stream',
+      'Authorization': 'Bearer $token',
+    };
+    try {
+      final response = method == 'PUT'
+          ? await http.put(uri, headers: headers, body: bytes).timeout(const Duration(seconds: 60))
+          : await http.post(uri, headers: headers, body: bytes).timeout(const Duration(seconds: 60));
+      final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+      final result = ApiResponse(
+        statusCode: response.statusCode,
+        body: decoded is Map<String, dynamic> ? decoded : <String, dynamic>{},
+        data: decoded,
+      );
+      if (!result.isSuccess) {
+        throw ApiException(_messageFor(result), statusCode: result.statusCode);
+      }
+      return result;
+    } on ApiException {
+      rethrow;
+    } on SocketException catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.connectionUnavailable);
+    } on TimeoutException catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.connectionUnavailable);
+    } on http.ClientException catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.connectionUnavailable);
+    } catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.requestFailed);
+    }
+  }
+
+  /// Downloads a protected file (an attached photo, PDF or lab report).
+  Future<Uint8List> download(String path) async {
+    final token = await TokenStorage().readToken();
+    if (token == null || token.isEmpty) {
+      throw ApiException(AppCopy.sessionExpired, statusCode: 401);
+    }
+    try {
+      final response = await http
+          .get(_uri(path), headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 60));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        Object? decoded;
+        try {
+          decoded = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+        } catch (_) {}
+        throw ApiException(
+          _messageFor(ApiResponse(
+            statusCode: response.statusCode,
+            body: decoded is Map<String, dynamic> ? decoded : <String, dynamic>{},
+          )),
+          statusCode: response.statusCode,
+        );
+      }
+      return response.bodyBytes;
+    } on ApiException {
+      rethrow;
+    } on SocketException catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.connectionUnavailable);
+    } on TimeoutException catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.connectionUnavailable);
+    } on http.ClientException catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.connectionUnavailable);
+    } catch (e) {
+      _log(e);
+      throw ApiException(AppCopy.requestFailed);
+    }
+  }
+
   /// Friendly text for a failed response. Short messages written for users
   /// by our own backend (400/404/409) are shown; everything else maps to
   /// standard wording so raw server text never reaches the screen.
@@ -149,6 +240,8 @@ class ApiService {
       case 400:
       case 404:
       case 409:
+      case 413:
+      case 415:
         if (detail is String && detail.isNotEmpty && detail != 'Not Found') return detail;
         return AppCopy.requestFailed;
       case 422:

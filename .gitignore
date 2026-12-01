@@ -27,3 +27,8 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Local backup files
+*.backup*
+*.before_fix
+*.bak

@@ -119,6 +119,7 @@ class _StockCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.jakarta(size: 16, color: AppColors.plum)),
+                    if (s.brandNote != null) Text(s.brandNote!, style: AppTextStyles.interText(size: 12.5, color: AppColors.olive)),
                     Text(s.hasStock ? s.quantityLabel : 'Tap to set up stock',
                         style: AppTextStyles.interText(size: 13.5, color: AppColors.inkPlum)),
                     if (s.hasStock)

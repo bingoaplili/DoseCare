@@ -1,0 +1,20 @@
+{
+  "_meta": {
+    "status": "STARTER DATA - NOT AUTHORITATIVE",
+    "note": "A very small illustrative starter set compiled without access to a licensed dataset. Every row is stored with verified=false and is shown in the app as unverified. Confirm each entry against the package insert, DGDA or a pharmacist before relying on it. Replace or extend it with a dataset whose licence permits this use (see README, 'Medicine database') using scripts/import_medicines.py."
+  },
+  "generics": [
+    {"ingredients": [["Paracetamol", 500, "mg"]], "dosage_form": "tablet", "route": "oral",
+     "brands": [["Napa", "Beximco Pharmaceuticals"], ["Ace", "Square Pharmaceuticals"]]},
+    {"ingredients": [["Paracetamol", 500, "mg"], ["Caffeine", 65, "mg"]], "dosage_form": "tablet", "route": "oral",
+     "brands": [["Napa Extra", "Beximco Pharmaceuticals"], ["Ace Plus", "Square Pharmaceuticals"]]},
+    {"ingredients": [["Omeprazole", 20, "mg"]], "dosage_form": "capsule", "route": "oral",
+     "brands": [["Seclo", "Square Pharmaceuticals"], ["Losectil", "Eskayef Pharmaceuticals"]]},
+    {"ingredients": [["Fexofenadine", 120, "mg"]], "dosage_form": "tablet", "route": "oral",
+     "brands": [["Fexo", "Square Pharmaceuticals"]]},
+    {"ingredients": [["Azithromycin", 500, "mg"]], "dosage_form": "tablet", "route": "oral",
+     "brands": [["Zimax", "Square Pharmaceuticals"]]},
+    {"ingredients": [["Metronidazole", 400, "mg"]], "dosage_form": "tablet", "route": "oral",
+     "brands": [["Filmet", "Beximco Pharmaceuticals"]]}
+  ]
+}

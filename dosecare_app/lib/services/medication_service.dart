@@ -63,6 +63,19 @@ class MedicationService {
     await _api.send('PATCH', '/prescriptions/$prescriptionId/status', body: {'status': status});
   }
 
+  Future<void> pauseMedicine(int medicineId, DateTime today) async {
+    await _api.send('POST', '/medicines/$medicineId/pause', query: {'on': DateLabels.apiDate(today)});
+  }
+
+  Future<void> resumeMedicine(int medicineId, DateTime today) async {
+    await _api.send('POST', '/medicines/$medicineId/resume', query: {'on': DateLabels.apiDate(today)});
+  }
+
+  /// [times] maps a slot (e.g. "extra1") to "HH:MM". Doses already recorded are not changed.
+  Future<void> setReminderTimes(int medicineId, Map<String, String> times) async {
+    await _api.send('PUT', '/medicines/$medicineId/reminder-times', body: {'times': times});
+  }
+
   Future<void> deletePrescription(int prescriptionId) async {
     await _api.send('DELETE', '/prescriptions/$prescriptionId');
   }

@@ -1,3 +1,4 @@
+import 'dose_notification_service.dart';
 import '../models/user.dart';
 import 'api_service.dart';
 import 'token_storage.dart';
@@ -63,6 +64,11 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    try {
+      await DoseNotificationService.instance.clearAll();
+    } catch (_) {
+      // never block logging out
+    }
     await _tokenStorage.clearSession();
   }
 

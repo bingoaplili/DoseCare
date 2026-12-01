@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'dashboard/dashboard_card.dart';
+import 'empty_illustration.dart';
 
 /// One empty-state style for the whole app. [compact] gives a small inline
 /// version for sections inside a page.
@@ -66,37 +67,7 @@ class EmptyStateCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
       child: Column(
         children: [
-          SizedBox(
-            width: 120,
-            height: 110,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                    width: 110,
-                    height: 110,
-                    decoration: const BoxDecoration(
-                        color: AppColors.popcorn, shape: BoxShape.circle)),
-                Positioned(
-                    right: 4,
-                    top: 6,
-                    child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: const BoxDecoration(
-                            color: AppColors.ceruleanTint,
-                            shape: BoxShape.circle))),
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                      color: AppColors.plum,
-                      borderRadius: BorderRadius.circular(24)),
-                  child: Icon(icon, color: AppColors.popcorn, size: 34),
-                ),
-              ],
-            ),
-          ),
+          EmptyIllustration(icon: icon),
           const SizedBox(height: 20),
           Text(title,
               textAlign: TextAlign.center,

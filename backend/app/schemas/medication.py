@@ -4,14 +4,14 @@ Pydantic schemas for fields, doctors, prescriptions, medicines and schedules.
 from datetime import date, datetime, time
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_serializer, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_serializer, field_validator, model_validator
 
 from ..services.schedule_logic import ScheduleError, generate_schedule, normalize_repeat_days
 
 FormType = Literal["tablet", "capsule", "liquid", "topical", "other"]
-SlotType = Literal["morning", "afternoon", "night"]
+SlotType = Literal["morning", "afternoon", "night", "extra1", "extra2", "extra3"]
 FoodType = Literal["before_food", "after_food", "with_food", "any"]
-FrequencyType = Literal["once_daily", "twice_daily", "three_times_daily", "custom"]
+FrequencyType = Literal["once_daily", "twice_daily", "three_times_daily", "four_times_daily", "custom"]
 UnitType = Literal["tablets", "capsules", "ml", "drops", "units"]
 PrescriptionStatus = Literal["draft", "active", "completed"]
 
@@ -40,9 +40,17 @@ class FieldOut(BaseModel):
 
 
 class DoctorCreate(BaseModel):
+    """Used for both creating (POST) and fully updating (PUT) a doctor.
+    Week 5 only sent name / field_id / hospital; the rest is optional."""
+
     name: str = Field(min_length=1, max_length=120)
     field_id: Optional[int] = None
     hospital: Optional[str] = Field(default=None, max_length=160)
+    specialization: Optional[str] = Field(default=None, max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    email: Optional[EmailStr] = None
+    address: Optional[str] = Field(default=None, max_length=255)
+    notes: Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("name")
     @classmethod
@@ -52,12 +60,24 @@ class DoctorCreate(BaseModel):
             raise ValueError("Name is required.")
         return value
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def _blank_email_is_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
 
 class DoctorOut(BaseModel):
     id: int
     name: str
     field_id: Optional[int] = None
     hospital: Optional[str] = None
+    specialization: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None
+    notes: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -87,6 +107,12 @@ class MedicineIn(BaseModel):
     repeat_days: Optional[List[int]] = None  # Monday=0 ... Sunday=6; None = every day
     notes: Optional[str] = Field(default=None, max_length=255)
     initial_stock: Optional[StockIn] = None
+    # Week 11: the database brand the user picked (optional). When omitted, an
+    # unambiguous exact name match is linked automatically.
+    brand_id: Optional[int] = None
+    # The brand the patient actually bought (optional). Recorded separately; never replaces `name`.
+    purchased_brand_name: Optional[str] = Field(default=None, max_length=120)
+    purchased_strength: Optional[str] = Field(default=None, max_length=60)
 
     @field_validator("name")
     @classmethod
@@ -115,6 +141,16 @@ class PrescriptionCreate(BaseModel):
     status: Literal["draft", "active"] = "active"
     notes: Optional[str] = Field(default=None, max_length=500)
     medicines: List[MedicineIn] = Field(min_length=1, max_length=20)
+
+
+class PrescriptionUpdate(BaseModel):
+    """Edits the prescription record itself (not its medicines or schedules,
+    which would change stock and dose history)."""
+
+    doctor_id: Optional[int] = None
+    field_id: Optional[int] = None
+    prescription_date: date
+    notes: Optional[str] = Field(default=None, max_length=500)
 
 
 class PrescriptionStatusUpdate(BaseModel):
@@ -147,6 +183,15 @@ class MedicineOut(BaseModel):
     end_date: Optional[date] = None
     notes: Optional[str] = None
     schedules: List[ScheduleOut] = []
+    # Week 11: name/strength above are what was PRESCRIBED.
+    generic_name: Optional[str] = None
+    prescribed_brand_id: Optional[int] = None
+    purchased_brand_id: Optional[int] = None
+    purchased_brand_name: Optional[str] = None
+    purchased_strength: Optional[str] = None
+    display_name: Optional[str] = None
+    brand_changed: bool = False
+    paused_since: Optional[date] = None  # set while this medicine's reminders are paused
 
 
 class PrescriptionOut(BaseModel):
@@ -160,4 +205,11 @@ class PrescriptionOut(BaseModel):
     field_id: Optional[int] = None
     field_name: Optional[str] = None
     created_at: Optional[datetime] = None
+    attachment_count: int = 0
     medicines: List[MedicineOut] = []
+
+
+class ReminderTimesIn(BaseModel):
+    """New times for the dose slots a medicine already has (the number of doses is not changed)."""
+
+    times: Dict[SlotType, str] = Field(min_length=1)

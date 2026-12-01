@@ -22,7 +22,7 @@ class AppBottomNav extends StatelessWidget {
     _NavItem(Icons.medication_rounded, 'Medicines'),
     _NavItem(Icons.timeline_rounded, 'Timeline'),
     _NavItem(Icons.inventory_2_rounded, 'Rx Stocks'),
-    _NavItem(Icons.insights_rounded, 'Adherence'),
+    _NavItem(Icons.health_and_safety_rounded, 'Health Hub'),
   ];
 
   @override
